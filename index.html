@@ -62,7 +62,7 @@ function makeLeaf(item,n){
 function active(n){
  if(page===n)return;page=n;
  el('page-title').textContent=issues[current].pages[n].title;el('folio').textContent='Page '+(n+1)+' of '+leaves.children.length;
- const hash=route(current,n);if(location.hash!==hash)history.replaceState(null,'',hash);stop();
+ const hash=route(current,n);if(location.hash!==hash)history.replaceState(null,'',hash);play();
 }
 function sync(){
  frame=0;if(current<0)return;
@@ -75,13 +75,13 @@ function render(){
  const issue=issues[i];const valid=!!issue?.pages[n];el('library').hidden=valid;el('reader').hidden=!valid;
  if(!valid){const old=current;current=-1;page=-1;stop();leaves.replaceChildren();window.scrollTo(0,0);if(old>=0)el('shelf').querySelector('[data-i="'+old+'"]').focus({preventScroll:true});return}
  if(current!==i){current=i;page=-1;el('block').textContent=issue.name;leaves.replaceChildren(...issue.pages.map(makeLeaf));el('pdf').href=pdfData?'data:application/pdf;base64,'+pdfData[i]:pdfNames[i];el('pdf').download=pdfNames[i];el('head-title').focus({preventScroll:true})}
- if(n===0)window.scrollTo(0,0);else leaves.children[n].scrollIntoView();active(n);motionUI();play();
+ if(n===0)window.scrollTo(0,0);else leaves.children[n].scrollIntoView();active(n);motionUI();
 }
 window.addEventListener('scroll',()=>{if(!frame)frame=requestAnimationFrame(sync)},{passive:true});
 el('motion').onclick=()=>{motion=!motion;motionUI();motion?play():stop()};
 el('replay').onclick=play;
 el('zoom').onclick=()=>{const n=page,large=el('reader').classList.toggle('large');el('zoom').textContent=large?'Fit width':'Enlarge';el('zoom').setAttribute('aria-pressed',large);leaves.children[n].scrollIntoView()};
 reduced.addEventListener('change',()=>{motion=!reduced.matches;motionUI();motion?play():stop()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else play()});
 window.addEventListener('hashchange',render);render();
 </script></body></html>
