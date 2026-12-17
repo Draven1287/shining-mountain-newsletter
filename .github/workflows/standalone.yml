@@ -1,0 +1,64 @@
+name: Build standalone newsletter
+on:
+  push:
+    branches: [main]
+    paths:
+      - index.html
+      - '*.pdf'
+      - .github/workflows/standalone.yml
+  workflow_dispatch:
+
+concurrency:
+  group: standalone-newsletter
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Embed every issue PDF in the reader
+        shell: python
+        run: |
+          import ast
+          import base64
+          import json
+          import re
+          from pathlib import Path
+
+          html = Path('index.html').read_text(encoding='utf-8')
+          marker = '<script id="pdf-data" type="application/json">null</script>'
+          if html.count(marker) != 1:
+              raise ValueError('Expected one PDF placeholder in index.html')
+          names = ast.literal_eval(re.search(r'const\s+pdfNames\s*=\s*(\[.*?\])\s*;', html, re.S).group(1))
+          issues = json.loads(re.search(r'<script id="editions"[^>]*>(.*?)</script>', html, re.S).group(1))
+          if not issues or len(names) != len(issues):
+              raise ValueError('Each issue must have a PDF')
+          pdfs = []
+          for name in names:
+              path = Path(name)
+              if path.name != name or path.suffix.lower() != '.pdf' or path.is_symlink():
+                  raise ValueError('Expected a PDF in the repository root')
+              data = path.read_bytes()
+              if not data.startswith(b'%PDF-'):
+                  raise ValueError(f'Invalid PDF: {name}')
+              pdfs.append(base64.b64encode(data).decode('ascii'))
+          embedded = json.dumps(pdfs, separators=(',', ':'))
+          output = Path('standalone/index.html')
+          output.parent.mkdir(exist_ok=True)
+          output.write_text(html.replace(marker, marker.replace('null', embedded)), encoding='utf-8')
+      - name: Update the teacher copy
+        run: |
+          git add -- standalone/index.html
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh standalone newsletter'
+          git push origin HEAD:main
